@@ -3,6 +3,7 @@ project(PipeDream CXX)
 set(CMAKE_CXX_STANDARD 20)
 
 add_executable(pipedream WIN32
+  resources/pipedream.rc
   src/main.cpp src/window.cpp src/renderer.cpp src/thumbnail.cpp
   src/picker.cpp src/winfilter.cpp src/hotkeys.cpp src/config.cpp src/tray.cpp)
 target_compile_options(pipedream PRIVATE /utf-8)

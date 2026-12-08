@@ -1,5 +1,7 @@
 # PipeDream 🎬
 
+<p align="center"><img src="resources/logo256.png" width="160" alt="PipeDream logo"></p>
+
 A floating picture-in-picture window for watching YouTube — or **any window** —
 on a single monitor **while gaming**, without your mouse or keyboard ever leaving
 the game. The small window is just a live "mirror" of the window you pick
@@ -8,6 +10,12 @@ anticheat-safe.
 
 > The game must run in **Borderless Windowed** mode (not Exclusive Fullscreen)
 > for the overlay to float on top.
+
+## Install
+
+Grab **`PipeDream-Setup-1.2.0.exe`** from [Releases](https://github.com/masuzu2/pipedream/releases) —
+installs to `%LOCALAPPDATA%\PipeDream` (no admin needed), adds a Start Menu shortcut
+and an optional desktop icon. A portable `pipedream.exe` is also attached to each release.
 
 ## How to use
 

@@ -11,10 +11,14 @@ bool TrayInit(HWND hwnd) {
     g_nid.uFlags = NIF_MESSAGE | NIF_TIP | NIF_ICON;
     g_nid.uCallbackMessage = WM_TRAY_ICON;
     wcscpy_s(g_nid.szTip, L"PipeDream - left-click to pick a window, right-click for menu");
-    SHSTOCKICONINFO sii{};
-    sii.cbSize = sizeof sii;
-    if (SUCCEEDED(SHGetStockIconInfo(SIID_DESKTOPPC, SHGSI_ICON, &sii)))
-        g_nid.hIcon = sii.hIcon;
+    // our own embedded icon; stock PC icon as fallback
+    g_nid.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1));
+    if (!g_nid.hIcon) {
+        SHSTOCKICONINFO sii{};
+        sii.cbSize = sizeof sii;
+        if (SUCCEEDED(SHGetStockIconInfo(SIID_DESKTOPPC, SHGSI_ICON, &sii)))
+            g_nid.hIcon = sii.hIcon;
+    }
     return Shell_NotifyIconW(NIM_ADD, &g_nid) != FALSE;
 }
 
@@ -22,13 +26,16 @@ void TrayRemove(HWND hwnd) {
     g_nid.uID = 1;
     g_nid.hWnd = hwnd;
     Shell_NotifyIconW(NIM_DELETE, &g_nid);
-    if (g_nid.hIcon) { DestroyIcon(g_nid.hIcon); g_nid.hIcon = nullptr; }
+    // don't DestroyIcon for resource icons (shared); stock fallback is process-lifetime anyway
 }
 
 static void ShowTrayMenu(HWND hwnd) {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, WM_TRAY_PICK,   L"Pick a window...\tCtrl+Alt+P");
     AppendMenuW(menu, MF_STRING, WM_TRAY_TOGGLE, L"Show/Hide\tCtrl+Alt+B");
+    AppendMenuW(menu, MF_STRING, WM_TRAY_MOVE,   L"Move window\tCtrl+Alt+M");
+    AppendMenuW(menu, MF_STRING | (AutostartEnabled() ? MF_CHECKED : 0),
+                WM_TRAY_AUTOSTART,               L"Start with Windows");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, WM_TRAY_QUIT,   L"Quit");
     POINT pt;

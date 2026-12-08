@@ -4,3 +4,4 @@ build/
 .superpowers/
 docs/
 imgui.ini
+installer/PipeDream-Setup-*.exe
