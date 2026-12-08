@@ -54,6 +54,7 @@ void OverlayWindow::SetPickerMode(bool on) {
     LONG_PTR want = on ? (ex & ~(WS_EX_NOACTIVATE | WS_EX_TRANSPARENT))
                        : (ex | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
     if (want != ex) SetWindowLongPtrW(hwnd_, GWL_EXSTYLE, want);
+    pickerMode_ = on;
     forceInteractive_ = on;
     interactive_ = on;
     if (on) {
@@ -177,8 +178,10 @@ LRESULT CALLBACK OverlayWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         int x = GET_X_LPARAM(lParam) - r.left;
         int y = GET_Y_LPARAM(lParam) - r.top;
         int w = r.right - r.left, h = r.bottom - r.top;
-        if (x >= w - OverlayWindow::CORNER_SZ && y >= h - OverlayWindow::CORNER_SZ)
-            return HTBOTTOMRIGHT;
+        bool inCorner = x >= w - OverlayWindow::CORNER_SZ && y >= h - OverlayWindow::CORNER_SZ;
+        // picker mode: the whole window is a normal UI - receive clicks everywhere
+        if (self->pickerMode_) return inCorner ? HTBOTTOMRIGHT : HTCLIENT;
+        if (inCorner) return HTBOTTOMRIGHT;
         if (self->moveMode_ || y < OverlayWindow::BAND_H) return HTCAPTION;
         return HTTRANSPARENT;
     }

@@ -39,6 +39,7 @@ private:
     HWND hwnd_ = nullptr;
     bool interactive_ = false;
     bool forceInteractive_ = false;
+    bool pickerMode_ = false;
     bool moveMode_ = false;
     bool inSizeMove_ = false;
     bool sizeChanged_ = false;
