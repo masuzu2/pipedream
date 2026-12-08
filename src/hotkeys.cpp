@@ -1,5 +1,6 @@
 #include "hotkeys.h"
 #include <cstdio>
+#include <string>
 
 // combo encoding: (mods << 16) | vk — see config.h DefaultHotkeys
 static bool RegisterOne(HWND hwnd, Cmd cmd, int combo) {

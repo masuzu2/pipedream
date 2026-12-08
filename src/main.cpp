@@ -85,7 +85,18 @@ static void DrawPicker(PickerState& picker, ThumbMirror& mirror, HWND destHwnd,
 }
 
 int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
+    HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Local\PipeDream_SingleInstance");
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        MessageBoxW(nullptr, L"PipeDream is already running (check the tray).",
+                    L"PipeDream", MB_OK | MB_ICONINFORMATION);
+        return 0;
+    }
+
     OverlayConfig cfg = LoadConfig(ConfigFilePath());
+    // Saved position may sit on a monitor that no longer exists: pull it back
+    ClampWindowPos(cfg.x, cfg.y, cfg.w, cfg.h,
+                   GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN),
+                   GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
 
     OverlayWindow overlay;
     if (!overlay.Create(hinst, cfg.x, cfg.y, cfg.w, cfg.h)) return 1;
@@ -122,7 +133,8 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
     if (!mirror.Source()) PickerOpen(picker);   // first run: teach + pick right away
 
     bool done = false;
-    ULONGLONG lastTopmost = 0, lastThumbFit = 0, lastStyleHeal = 0, osdUntil = 0;
+    ULONGLONG lastTopmost = 0, lastThumbFit = 0, lastStyleHeal = 0, osdUntil = 0, lastRecover = 0;
+    bool wasMirror = false;
     while (!done) {
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -219,14 +231,24 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
         // DWM thumbnail composites OVER our DX11 content — unregister it while our
         // own UI (picker / source-lost text) must show, and push its top edge below
         // the drag band while the band is interactive.
+        // never-stuck: if the source window was destroyed, keep looking for a
+        // window matching what we remembered (e.g. Chrome reopened after a crash)
         bool wantMirror = !picker.open && mirror.QuerySourceState() == SourceState::Alive;
+        if (mirror.Source() && !wantMirror &&
+            mirror.QuerySourceState() == SourceState::Dead && now - lastRecover > 2000) {
+            lastRecover = now;
+            HWND again = FindRememberedSource(cfg);
+            if (again && again != mirror.Source()) mirror.Attach(overlay.Hwnd(), again);
+        }
         mirror.SetVisible(wantMirror);
+        RECT dest = rc;
+        if (overlay.Interactive()) dest.top += OverlayWindow::BAND_H;
+        if (wantMirror && !wasMirror) mirror.Resize(dest);   // no flicker on re-show
         if (wantMirror && (refit || now - lastThumbFit > 500)) {
             lastThumbFit = now;
-            RECT dest = rc;
-            if (overlay.Interactive()) dest.top += OverlayWindow::BAND_H;
             mirror.Resize(dest);
         }
+        wasMirror = wantMirror;
 
         renderer.NewFrame();
         {
@@ -291,5 +313,6 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
     renderer.Shutdown();
     TrayRemove(overlay.Hwnd());
     SaveNow();
+    if (mtx) { ReleaseMutex(mtx); CloseHandle(mtx); }
     return 0;
 }

@@ -32,3 +32,9 @@ bool SaveConfig(const std::wstring& path, const OverlayConfig& cfg);
 
 // %APPDATA%\PipeDream\config.txt — creates the directory if missing
 std::wstring ConfigFilePath();
+
+// Pull a saved window position back into the visible virtual screen.
+// (x,y) fully outside (vx,vy,vw,vh) -> falls back to (100,100);
+// partially outside -> pulled inside; multi-monitor negatives are kept
+// when inside the given monitor rect.
+void ClampWindowPos(int& x, int& y, int w, int h, int vx, int vy, int vw, int vh);

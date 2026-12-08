@@ -4,6 +4,7 @@ void TestConfig();
 void TestConfigValidation();
 void TestRememberedSource();
 void TestMoveHotkey();
+void TestClampWindowPos();
 void TestWinfilter();
 void TestPickerUtf8();
 int main() {
@@ -11,6 +12,7 @@ int main() {
     TestConfigValidation();
     TestRememberedSource();
     TestMoveHotkey();
+    TestClampWindowPos();
     TestWinfilter();
     TestPickerUtf8();
     printf("%d/%d passed\n", g_total - g_fail, g_total);

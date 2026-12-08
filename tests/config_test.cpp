@@ -114,3 +114,23 @@ void TestMoveHotkey() {
     EXPECT(ParseConfigText(SerializeConfigText(d), back), "hk_move roundtrip parse");
     EXPECT(back.hotkeys.moveMode == d.hotkeys.moveMode, "hk_move roundtrip value");
 }
+
+void TestClampWindowPos() {
+    int x, y;
+    // fully outside virtual screen -> back to (100,100)
+    x = -5000; y = -5000;
+    ClampWindowPos(x, y, 480, 270, 0, 0, 1920, 1080);
+    EXPECT(x == 100 && y == 100, "fully offscreen -> default pos");
+    // partially off left/top -> pulled inside
+    x = -300; y = -200;
+    ClampWindowPos(x, y, 480, 270, 0, 0, 1920, 1080);
+    EXPECT(x >= 0 && y >= 0, "partial offscreen pulled in");
+    // normal position untouched
+    x = 300; y = 200;
+    ClampWindowPos(x, y, 480, 270, 0, 0, 1920, 1080);
+    EXPECT(x == 300 && y == 200, "onscreen position untouched");
+    // negative coords valid on multi-monitor: monitor at (-1920,0)
+    x = -1800; y = 100;
+    ClampWindowPos(x, y, 480, 270, -1920, 0, 1920, 1080);
+    EXPECT(x == -1800 && y == 100, "multi-monitor negative coords kept");
+}

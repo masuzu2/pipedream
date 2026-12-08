@@ -8,6 +8,9 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 static constexpr DWORD kExStylesAlways =
     WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
 
+// Re-add the tray icon after explorer.exe restarts
+static const UINT kTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+
 bool OverlayWindow::Create(HINSTANCE hinst, int x, int y, int width, int height) {
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
@@ -77,6 +80,7 @@ void OverlayWindow::SetMoveMode(bool on) {
 }
 
 void OverlayWindow::UpdateHoverInteractive() {
+    if (inSizeMove_) return;   // keep the band alive while a modal drag/resize runs
     if (forceInteractive_ || moveMode_) { SetInteractive(true); return; }
     POINT pt;
     if (!GetCursorPos(&pt)) { if (interactive_) SetInteractive(false); return; }
@@ -144,8 +148,12 @@ LRESULT CALLBACK OverlayWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         }
         break;   // must fall through to DefWindowProc for raw input cleanup
     }
+    case WM_ENTERSIZEMOVE:
+        if (self) self->inSizeMove_ = true;
+        return 0;
     case WM_EXITSIZEMOVE:
         if (self) {
+            self->inSizeMove_ = false;
             RECT r{};
             GetWindowRect(hwnd, &r);
             self->geom_ = r;
@@ -156,6 +164,12 @@ LRESULT CALLBACK OverlayWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
     case WM_TRAY_ICON:
         if (self) TrayHandleIconMessage(hwnd, lParam);
         return 0;
+    default:
+        if (msg == kTaskbarCreated && self) {
+            TrayRemove(hwnd);          // explorer restarted: re-add our tray icon
+            TrayInit(hwnd);
+        }
+        break;
     case WM_NCHITTEST: {
         if (!self || !self->interactive_) return HTTRANSPARENT;
         RECT r{};

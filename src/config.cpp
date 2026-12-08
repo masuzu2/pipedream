@@ -126,3 +126,17 @@ std::wstring ConfigFilePath() {
     SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
     return dir + L"\\config.txt";
 }
+
+void ClampWindowPos(int& x, int& y, int w, int h, int vx, int vy, int vw, int vh) {
+    const int maxX = vx + vw - 80;    // keep at least 80px visible
+    const int maxY = vy + vh - 80;
+    if (x > maxX || y > maxY || x + w <= vx + 80 || y + h <= vy + 80) {
+        // essentially invisible -> reset to a sane default
+        x = 100; y = 100;
+        return;
+    }
+    if (x < vx) x = vx;
+    if (y < vy) y = vy;
+    if (x + w > vx + vw) x = vx + vw - w;
+    if (y + h > vy + vh) y = vy + vh - h;
+}

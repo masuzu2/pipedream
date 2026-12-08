@@ -40,6 +40,7 @@ private:
     bool interactive_ = false;
     bool forceInteractive_ = false;
     bool moveMode_ = false;
+    bool inSizeMove_ = false;
     bool sizeChanged_ = false;
     bool geomChanged_ = false;
     int wheelDelta_ = 0;
