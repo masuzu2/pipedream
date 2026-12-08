@@ -1,6 +1,6 @@
 ; PipeDream installer (Inno Setup 6)
 #define AppName "PipeDream"
-#define AppVersion "1.2.0"
+#define AppVersion "1.3.0"
 #define AppExe "pipedream.exe"
 
 [Setup]
