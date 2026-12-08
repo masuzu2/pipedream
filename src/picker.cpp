@@ -62,9 +62,47 @@ std::vector<SourceWindowInfo> EnumerateSourceWindows() {
     return ctx.out;
 }
 
-void PickerOpen(PickerState& ps) {
-    ps.query[0] = L'\0';
+void PickerAttachThumbs(HWND dest, PickerState& ps) {
+    if (ps.thumbsRegistered) return;
+    for (auto& it : ps.items) {
+        HTHUMBNAIL t = nullptr;
+        if (FAILED(DwmRegisterThumbnail(dest, it.hwnd, &t))) t = nullptr;
+        ps.thumbs.push_back(t);
+        if (t) {
+            // CRITICAL: a freshly registered thumbnail defaults to a FULL-window
+            // rect that composites OVER our ImGui UI (ignores window alpha).
+            // Park it tiny until its row positions it.
+            DWM_THUMBNAIL_PROPERTIES p{};
+            p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_SOURCECLIENTAREAONLY;
+            p.fSourceClientAreaOnly = TRUE;
+            p.rcDestination = {2, 2, 6, 6};
+            DwmUpdateThumbnailProperties(ps.thumbs.back(), &p);
+        }
+    }
+    ps.thumbsRegistered = true;
+}
+
+void PickerClearThumbs(PickerState& ps) {
+    for (auto t : ps.thumbs) if (t) DwmUnregisterThumbnail(t);
+    ps.thumbs.clear();
+    ps.thumbsRegistered = false;
+}
+
+void PickerSetThumbRect(PickerState& ps, size_t i, const RECT& r) {
+    if (i >= ps.thumbs.size() || !ps.thumbs[i]) return;
+    DWM_THUMBNAIL_PROPERTIES p{};
+    p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_SOURCECLIENTAREAONLY;
+    p.fSourceClientAreaOnly = TRUE;
+    p.rcDestination = r;
+    DwmUpdateThumbnailProperties(ps.thumbs[i], &p);
+}
+
+void PickerOpen(HWND dest, PickerState& ps) {
+    ps.query[0] = 0;
+    PickerClearThumbs(ps);
     ps.items = EnumerateSourceWindows();
+    // TEMP TEST: skip thumbnails
+    // PickerAttachThumbs(dest, ps);
     ps.open = true;
 }
 

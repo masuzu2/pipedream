@@ -63,15 +63,52 @@ static void DrawPicker(PickerState& picker, ThumbMirror& mirror, HWND destHwnd,
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f),
                             ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(460, 250), ImGuiCond_Appearing);
+    ImGui::SetNextWindowSize(ImVec2(520, 320), ImGuiCond_Appearing);
     ImGui::Begin((const char*)u8"Select source window", &picker.open);
     ImGui::InputTextWithHint("##q", "Type to search...", picker.query, 128);
     ImGui::BeginChild("list", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    const float rowH = 52.0f, thumbW = 84.0f, pad = 4.0f;
+    const ImVec2 childMin = ImGui::GetCursorScreenPos();
+    const ImVec2 childMax = ImVec2(childMin.x + ImGui::GetContentRegionAvail().x,
+                                   childMin.y + ImGui::GetContentRegionAvail().y);
     std::wstring q = WideFromUtf8(picker.query);
-    for (const auto& it : picker.items) {
-        if (!MatchesFilter(it.title, it.exeName, q)) continue;
-        std::string label = Utf8(it.title + L"  (" + it.exeName + L")");
-        if (ImGui::Selectable(label.c_str())) {
+    const RECT parked = {2, 2, 6, 6};   // hide thumbs of non-visible rows
+    for (size_t i = 0; i < picker.items.size(); i++) {
+        const auto& it = picker.items[i];
+        if (!MatchesFilter(it.title, it.exeName, q)) {
+            PickerSetThumbRect(picker, i, parked);   // filtered rows must not cover the UI
+            continue;
+        }
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        ImVec2 row(ImGui::GetContentRegionAvail().x, rowH);
+        bool visible = pos.y >= childMin.y - 1 && pos.y + rowH <= childMax.y + 1;
+        if (!visible) {
+            PickerSetThumbRect(picker, i, parked);
+            ImGui::Dummy(row);
+            continue;
+        }
+        RECT tr = {(LONG)(pos.x + pad), (LONG)(pos.y + pad),
+                   (LONG)(pos.x + pad + thumbW), (LONG)(pos.y + rowH - pad)};
+        PickerSetThumbRect(picker, i, tr);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRect(ImVec2((float)tr.left, (float)tr.top), ImVec2((float)tr.right, (float)tr.bottom),
+                    IM_COL32(122, 162, 247, 140), 2.0f);
+        bool clicked = ImGui::Selectable("##row", false, 0, row);
+        std::string label = Utf8(it.title);
+        std::string sub = Utf8(it.exeName);
+        float tx = pos.x + thumbW + pad * 2.0f;
+        float maxW = row.x - thumbW - pad * 3.0f;
+        ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+        while (ts.x > maxW && label.size() > 4) {
+            label.resize(label.size() - 2);
+            label += "...";
+            ts = ImGui::CalcTextSize(label.c_str());
+        }
+        dl->AddText(ImVec2(tx, pos.y + pad + 2.0f), IM_COL32(225, 226, 232, 255), label.c_str());
+        dl->AddText(ImVec2(tx, pos.y + rowH - pad - ImGui::CalcTextSize(sub.c_str()).y - 2.0f),
+                    IM_COL32(140, 145, 158, 255), sub.c_str());
+        if (clicked) {
+            PickerClearThumbs(picker);
             mirror.Attach(destHwnd, it.hwnd);
             cfg.sourceExe = it.exeName;      // remember for next launch
             cfg.sourceTitle = it.title;
@@ -81,11 +118,12 @@ static void DrawPicker(PickerState& picker, ThumbMirror& mirror, HWND destHwnd,
     }
     ImGui::EndChild();
     ImGui::End();
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) picker.open = false;
+    // NOTE: no Esc-to-close - the game uses Esc constantly while playing and
+    // would close the picker unintentionally (close via X / Ctrl+Alt+P / pick a row).
 }
 
 int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
-    HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Local\PipeDream_SingleInstance");
+    HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Local\\PipeDream_SingleInstance");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         MessageBoxW(nullptr, L"PipeDream is already running (check the tray).",
                     L"PipeDream", MB_OK | MB_ICONINFORMATION);
@@ -112,8 +150,12 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
     }
 #endif
 
+    PickerWindow pickerWindow;
+    if (!pickerWindow.Create(hinst, 640, 360)) return 3;
+
     Renderer renderer;
     if (!renderer.Init(overlay.Hwnd(), cfg.w, cfg.h)) return 2;
+    renderer.AddTarget(pickerWindow.Hwnd(), 640, 360);
 
     ThumbMirror mirror;
     HWND src = FindRememberedSource(cfg);
@@ -130,7 +172,7 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
     bool prevPicker = false;
     bool visible = true;
 
-    if (!mirror.Source()) PickerOpen(picker);   // first run: teach + pick right away
+    if (!mirror.Source()) PickerOpen(pickerWindow.Hwnd(), picker);   // first run: teach + pick right away
 
     bool done = false;
     ULONGLONG lastTopmost = 0, lastThumbFit = 0, lastStyleHeal = 0, osdUntil = 0, lastRecover = 0;
@@ -148,11 +190,11 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
                 msg.message == WM_TRAY_MOVE || msg.message == WM_TRAY_AUTOSTART) {
                 UINT id = msg.message == WM_COMMAND ? (UINT)msg.wParam : msg.message;
                 if (id == WM_TRAY_QUIT) done = true;
-                if (id == WM_TRAY_PICK && !picker.open) PickerOpen(picker);
+                if (id == WM_TRAY_PICK && !picker.open) PickerOpen(pickerWindow.Hwnd(), picker);
                 if (id == WM_TRAY_TOGGLE) {
                     visible = !visible;
                     overlay.Show(visible);
-                    if (visible) overlay.SetPickerMode(picker.open);  // keep picker usable
+
                 }
                 if (id == WM_TRAY_MOVE) overlay.SetMoveMode(!overlay.MoveMode());
                 if (id == WM_TRAY_AUTOSTART) AutostartSet(!AutostartEnabled());
@@ -162,10 +204,10 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
                 case Cmd::ToggleVisible:
                     visible = !visible;
                     overlay.Show(visible);
-                    if (visible) overlay.SetPickerMode(picker.open);  // keep picker usable
+
                     break;
                 case Cmd::OpenPicker:
-                    if (!picker.open) PickerOpen(picker);
+                    if (!picker.open) PickerOpen(pickerWindow.Hwnd(), picker);
                     break;
                 case Cmd::MediaToggle:
                     SendMediaKey(true);
@@ -185,11 +227,16 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
         }
         if (done) break;
 
-        if (picker.open != prevPicker) { overlay.SetPickerMode(picker.open); prevPicker = picker.open; }
+        if (picker.open != prevPicker) {
+            pickerWindow.Show(picker.open);
+            if (picker.open) SetForegroundWindow(pickerWindow.Hwnd());
+            prevPicker = picker.open;
+            if (!picker.open) PickerClearThumbs(picker);
+        }
 
         SIZE sz;
         if (overlay.ConsumeSizeChanged(&sz) && sz.cx > 0 && sz.cy > 0)
-            renderer.Resize(sz.cx, sz.cy);
+            renderer.Resize(overlay.Hwnd(), sz.cx, sz.cy);
 
         if (overlay.MoveMode()) {
             int wheel = overlay.ConsumeWheelDelta();
@@ -307,7 +354,7 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
 
             if (picker.open) DrawPicker(picker, mirror, overlay.Hwnd(), cfg, cfgPath);
         }
-        renderer.Render();
+        renderer.Render(picker.open ? pickerWindow.Hwnd() : overlay.Hwnd());
         Sleep(10);
     }
     renderer.Shutdown();

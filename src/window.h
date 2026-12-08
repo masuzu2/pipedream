@@ -3,7 +3,10 @@
 
 // Transparent, topmost, non-activating overlay window.
 // Default state: 100% click-through (WS_EX_TRANSPARENT).
-// Interactive only while the cursor hovers the top drag band (BAND_H px).
+// Interactive while the cursor hovers the top drag band, in move mode,
+// or in move-mode drags. DWM thumbnails CANNOT be drawn on this window
+// together with its own content (DWM hides layered content), which is why
+// the picker lives on a separate regular window.
 class OverlayWindow {
 public:
     static constexpr int BAND_H = 26;       // top drag band height (px)
@@ -17,10 +20,7 @@ public:
     void SetOpacity(int percent);           // clamped 30..100
     HWND Hwnd() const { return hwnd_; }
 
-    // Picker mode: window becomes focusable/interactive regardless of hover (Task 5).
-    void SetPickerMode(bool on);
-
-    // Move mode (Ctrl+Alt+M): whole window draggable, not just the top band.
+    // Move mode (Ctrl+Alt+M): whole window draggable, frees the mouse from the game.
     void SetMoveMode(bool on);
     bool MoveMode() const { return moveMode_; }
 
@@ -39,7 +39,6 @@ private:
     HWND hwnd_ = nullptr;
     bool interactive_ = false;
     bool forceInteractive_ = false;
-    bool pickerMode_ = false;
     bool moveMode_ = false;
     bool inSizeMove_ = false;
     bool sizeChanged_ = false;
@@ -49,4 +48,19 @@ private:
     RECT geom_{};
 
     void UpdateHoverInteractive();
+};
+
+// Normal (non-layered, focusable) window hosting the picker UI + live thumbnails.
+// DWM thumbnails hide a layered window's own content, so the picker must live
+// on a separate regular window with its own swapchain.
+class PickerWindow {
+public:
+    bool Create(HINSTANCE hinst, int width, int height);   // centers on primary screen
+    void Show(bool visible);
+    HWND Hwnd() const { return hwnd_; }
+
+    static LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
+
+private:
+    HWND hwnd_ = nullptr;
 };

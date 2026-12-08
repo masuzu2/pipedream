@@ -49,21 +49,6 @@ void OverlayWindow::SetClickThrough(bool on) {
     interactive_ = !on;
 }
 
-void OverlayWindow::SetPickerMode(bool on) {
-    LONG_PTR ex = GetWindowLongPtrW(hwnd_, GWL_EXSTYLE);
-    LONG_PTR want = on ? (ex & ~(WS_EX_NOACTIVATE | WS_EX_TRANSPARENT))
-                       : (ex | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
-    if (want != ex) SetWindowLongPtrW(hwnd_, GWL_EXSTYLE, want);
-    pickerMode_ = on;
-    forceInteractive_ = on;
-    interactive_ = on;
-    if (on) {
-        // we received a global hotkey, so we may take foreground for typing
-        SetForegroundWindow(hwnd_);
-        SetActiveWindow(hwnd_);
-    }
-}
-
 void OverlayWindow::SetOpacity(int percent) {
     if (percent < 30) percent = 30;
     if (percent > 100) percent = 100;
@@ -180,7 +165,7 @@ LRESULT CALLBACK OverlayWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         int w = r.right - r.left, h = r.bottom - r.top;
         bool inCorner = x >= w - OverlayWindow::CORNER_SZ && y >= h - OverlayWindow::CORNER_SZ;
         // picker mode: the whole window is a normal UI - receive clicks everywhere
-        if (self->pickerMode_) return inCorner ? HTBOTTOMRIGHT : HTCLIENT;
+        // picker moved to its own regular window
         if (inCorner) return HTBOTTOMRIGHT;
         if (self->moveMode_ || y < OverlayWindow::BAND_H) return HTCAPTION;
         return HTTRANSPARENT;
@@ -188,6 +173,47 @@ LRESULT CALLBACK OverlayWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+// ---------------- PickerWindow (regular, non-layered) ----------------
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+
+bool PickerWindow::Create(HINSTANCE hinst, int width, int height) {
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = WndProc;
+    wc.hInstance = hinst;
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(1));
+    wc.lpszClassName = L"PipeDreamPicker";
+    RegisterClassExW(&wc);
+
+    // center on the primary screen's work area
+    RECT wa{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    int x = wa.left + ((wa.right - wa.left) - width) / 2;
+    int y = wa.top + ((wa.bottom - wa.top) - height) / 2;
+
+    hwnd_ = CreateWindowExW(0, wc.lpszClassName, L"PipeDream",
+                            WS_POPUP, x, y, width, height,
+                            nullptr, nullptr, hinst, nullptr);
+    return hwnd_ != nullptr;
+}
+
+void PickerWindow::Show(bool visible) {
+    ShowWindow(hwnd_, visible ? SW_SHOWNORMAL : SW_HIDE);
+}
+
+LRESULT CALLBACK PickerWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam) != 0) return 1;
+    switch (msg) {
+    case WM_NCHITTEST:
+        return HTCLIENT;   // normal window: ImGui receives all mouse input
+    case WM_DESTROY:
+        return 0;          // app lifetime is governed by the overlay window
     }
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
